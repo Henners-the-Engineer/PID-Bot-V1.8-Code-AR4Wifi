@@ -1,0 +1,139 @@
+/*
+ * Two-Wheeled Self-Balancing Robot — Untuned PID Template
+ * Hardware: Arduino Uno R4 WiFi | LIS3DH Accelerometer | TT Motors w/ Encoders
+ */
+
+#include <Wire.h>
+#include <math.h>
+
+// --- Hardware Configuration ---
+#define I2C_BUS     Wire1
+#define SENSOR_ADDR 0x19
+
+const int M1_PWM = 3, M1_DIR = 4;  // Left Motor
+const int M3_PWM = 5, M3_DIR = 8;  // Right Motor
+
+// ==================================================
+//           PID TUNING PARAMETERS (UNTUNED)
+// ==================================================
+float Kp       = 0.0;  // Proportional: Restoring force against gravity
+float Ki       = 0.0;  // Integral:     Steady-state correction (often left at 0)
+float Kd       = 0.0;  // Derivative:   Damping / shock absorber
+float setpoint = 0.0;  // Target upright angle (degrees)
+// ==================================================
+
+// --- Loop & Filter Settings ---
+const unsigned long LOOP_INTERVAL_US = 4000; // 250 Hz control loop
+const float ALPHA_ANGLE = 0.18;              // Low-pass filter for pitch
+const float ALPHA_D     = 0.20;              // Low-pass filter for derivative
+
+const int MIN_PWM = 70;                      // Overcomes motor deadzone
+const int MAX_PWM = 240;                     // Motor speed ceiling
+
+// --- State Variables ---
+unsigned long lastLoopMicros = 0;
+float smoothAngle  = 0.0;
+float smoothDAngle = 0.0;
+float lastAngle    = 0.0;
+float integralSum  = 0.0;
+bool  safetyStop   = false;
+
+void setup() {
+  Serial.begin(115200);
+  I2C_BUS.begin();
+  I2C_BUS.setClock(400000); // 400 kHz Fast Mode I2C
+
+  pinMode(M1_PWM, OUTPUT); pinMode(M1_DIR, OUTPUT);
+  pinMode(M3_PWM, OUTPUT); pinMode(M3_DIR, OUTPUT);
+
+  // Wake up LIS3DH Accelerometer (100 Hz, normal mode, XYZ enabled)
+  I2C_BUS.beginTransmission(SENSOR_ADDR);
+  I2C_BUS.write(0x20);
+  I2C_BUS.write(0x57);
+  I2C_BUS.endTransmission();
+
+  lastLoopMicros = micros();
+}
+
+void loop() {
+  unsigned long now = micros();
+  if (now - lastLoopMicros < LOOP_INTERVAL_US) return;
+
+  float dt = (now - lastLoopMicros) / 1000000.0;
+  lastLoopMicros = now;
+
+  // 1. Read & Filter Pitch Angle
+  float rawAngle = readPitchAngle();
+  smoothAngle = (smoothAngle * (1.0 - ALPHA_ANGLE)) + (rawAngle * ALPHA_ANGLE);
+
+  float rawRate = (smoothAngle - lastAngle) / dt;
+  smoothDAngle = (smoothDAngle * (1.0 - ALPHA_D)) + (rawRate * ALPHA_D);
+  lastAngle = smoothAngle;
+
+  // 2. Safety Cutoff (Stops motors if robot falls past 40°)
+  if (abs(smoothAngle) > 40.0) safetyStop = true;
+  else if (abs(smoothAngle) < 2.0) safetyStop = false;
+
+  if (safetyStop) {
+    stopMotors();
+    integralSum = 0.0;
+    return;
+  }
+
+  // 3. PID Control Calculation
+  float error = setpoint - smoothAngle;
+  integralSum = constrain(integralSum + (error * dt), -50.0, 50.0);
+
+  float pTerm = Kp * error;
+  float iTerm = Ki * integralSum;
+  float dTerm = Kd * smoothDAngle;
+
+  float pidOutput = pTerm + iTerm - dTerm;
+
+  // 4. Command Motors
+  driveMotors(pidOutput);
+}
+
+// --- Helper Functions ---
+
+float readPitchAngle() {
+  I2C_BUS.beginTransmission(SENSOR_ADDR);
+  I2C_BUS.write(0x80 | 0x28); // Auto-increment register read
+
+  if (I2C_BUS.endTransmission() == 0) {
+    I2C_BUS.requestFrom((uint8_t)SENSOR_ADDR, (uint8_t)6);
+    if (I2C_BUS.available() >= 6) {
+      int16_t rawX = I2C_BUS.read() | (I2C_BUS.read() << 8);
+      int16_t rawY = I2C_BUS.read() | (I2C_BUS.read() << 8);
+      int16_t rawZ = I2C_BUS.read() | (I2C_BUS.read() << 8);
+
+      float gX = rawX / 16384.0;
+      float gY = rawY / 16384.0;
+      float gZ = rawZ / 16384.0;
+
+      return atan2(gX, sqrt(gY * gY + gZ * gZ)) * (180.0 / M_PI);
+    }
+  }
+  return smoothAngle;
+}
+
+void driveMotors(float output) {
+  if (abs(output) < 0.5) {
+    stopMotors();
+    return;
+  }
+
+  int speed = constrain(MIN_PWM + (int)abs(output), 0, MAX_PWM);
+  bool forward = (output < 0);
+
+  digitalWrite(M1_DIR, forward ? LOW : HIGH);
+  digitalWrite(M3_DIR, forward ? HIGH : LOW);
+
+  analogWrite(M1_PWM, speed);
+  analogWrite(M3_PWM, speed);
+}
+
+void stopMotors() {
+  analogWrite(M1_PWM, 0);
+  analogWrite(M3_PWM, 0);
+}
