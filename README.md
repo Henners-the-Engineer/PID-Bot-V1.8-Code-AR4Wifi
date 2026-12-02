@@ -4,7 +4,7 @@ untuned PID code for an arduino R4 Wifi based balancing bot (inverted pendulumn)
 Components used: Custom Chassis, Arduino R4 wifi, 2x DFRobot FIT0458 geared motors with encoders, DFRobot quad DC motor driver shield, DRI0039, 4AA alkaline batteries power supply 
 and adafruit LIS3DH accelerometer (connected via qwicc)
 
-THIS IS A GENERIC PID CODE FOR MY PROTOTYPE MODEL. 
+THIS IS A GENERIC PID CODE FOR MY PROTOTYPE MODEL. THIS CODE HAS TO BE TUNED AND HAS BEEN FORMATTED BY GOOGLE GEMINI TO BE AS VERSATILE AS POSSIBLE. 
 
 This code was used for a very basic (non-working model) this code can be used as a baseline, however, more adaptations need to be made due to hardware updates (Gyroscope addition) 
 When I have the full result with updated chassis + gyroscope addition I will link the github page HERE--> (work in progress...) 
