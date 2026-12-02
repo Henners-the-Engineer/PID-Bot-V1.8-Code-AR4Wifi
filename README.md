@@ -11,7 +11,7 @@ When I have the full result with updated chassis + gyroscope addition I will lin
 
 If you would like to copy this project for yourself, I will link the .stl file for the chassis HERE--> (https://a360.co/49uJlxH) Note: this is a pre-liminary design, changes may be needed for fitting errors. 
 
-If you are interested in copying or "taking inspiration", I will write a full explanation of the design, process and reasoning to act as a troubleshooting/education page
+If you are interested in copying or "taking inspiration", I will write a full explanation of the design, process and reasoning to act as a troubleshooting/education page HERE-->(work in progress...)
 
 Have fun! any issues/queries I will try to respond ASAP :)
 
